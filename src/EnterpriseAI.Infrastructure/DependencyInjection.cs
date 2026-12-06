@@ -1,5 +1,6 @@
 ﻿using EnterpriseAI.Application.AI.Interfaces;
 using EnterpriseAI.Infrastructure.AI;
+using EnterpriseAI.Infrastructure.AI.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OllamaSharp;

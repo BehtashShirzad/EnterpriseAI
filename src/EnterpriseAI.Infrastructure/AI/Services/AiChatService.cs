@@ -6,7 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace EnterpriseAI.Infrastructure
+namespace EnterpriseAI.Infrastructure.AI.Services
 {
     public sealed class AiChatService(
      IChatClient chatClient,
