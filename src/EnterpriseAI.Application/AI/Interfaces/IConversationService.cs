@@ -1,10 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using EnterpriseAI.Application.AI.Models;
 
-namespace EnterpriseAI.Application.AI.Interfaces
+namespace EnterpriseAI.Application.AI.Interfaces;
+
+public interface IConversationService
 {
-    internal interface IConversationService
-    {
-    }
+    Task<AiChatResponse> SendMessageAsync(
+        Guid conversationId,
+        string message,
+        CancellationToken cancellationToken = default);
 }

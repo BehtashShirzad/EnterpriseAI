@@ -1,5 +1,7 @@
 ﻿using EnterpriseAI.Application.AI.Interfaces;
 using EnterpriseAI.Infrastructure.AI;
+using EnterpriseAI.Infrastructure.AI.Context;
+using EnterpriseAI.Infrastructure.AI.Persistence;
 using EnterpriseAI.Infrastructure.AI.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +23,19 @@ namespace EnterpriseAI.Infrastructure
                 .Get<AiSettings>()
                 ?? throw new InvalidOperationException(
                     "AI configuration is missing.");
+            if (settings.ContextWindowTokens <= 0
+    || settings.MaxOutputTokens <= 0
+    || settings.TokenSafetyMargin < 0
+    || settings.ContextWindowTokens
+        <= (long)settings.MaxOutputTokens
+           + settings.TokenSafetyMargin)
+            {
+                throw new InvalidOperationException(
+                    "Invalid AI token budget configuration.");
+            }
 
+            ArgumentException.ThrowIfNullOrWhiteSpace(
+                settings.SystemPrompt);
             if (!Uri.TryCreate(
                     settings.Endpoint,
                     UriKind.Absolute,
@@ -42,7 +56,15 @@ namespace EnterpriseAI.Infrastructure
                     settings.Model));
 
             services.AddScoped<IAiChatService, AiChatService>();
+            services.AddSingleton<IConversationStore,
+    InMemoryConversationStore>();
 
+            services.AddSingleton<TokenEstimator>();
+
+            services.AddSingleton<ConversationContextBuilder>();
+
+            services.AddScoped<IConversationService,
+                ConversationService>();
             return services;
         }
     }

@@ -23,4 +23,5 @@ if (app.Environment.IsDevelopment())
 
 app.MapAiEndpoints();
 
+app.MapConversationEndpoints();
 app.Run();
