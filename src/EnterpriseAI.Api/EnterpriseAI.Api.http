@@ -1,10 +1,19 @@
-@baseUrl = http://localhost:5000
+@baseUrl = http://localhost:5299
+### Create Conversation
+POST {{baseUrl}}/api/conversations
+Content-Type: application/json
+{
 
-### Test AI Chat
+}
 
-POST {{baseUrl}}/api/ai/chat
+### Send Message Conversation
+POST {{baseUrl}}/api/conversations/c3b5f8a0-413c-402d-92c0-8d879c8d900f/messages
 Content-Type: application/json
 
+
 {
-  "message": "Explain the Circuit Breaker pattern in distributed systems."
+  "message": "My name is Behtash. I am a senior .NET backend engineer working on EnterpriseAI."
 }
+ 
+
+
