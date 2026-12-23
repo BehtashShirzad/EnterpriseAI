@@ -1,4 +1,5 @@
-﻿using EnterpriseAI.Application.AI.Interfaces;
+﻿using EnterpriseAI.Application.AI.Exceptions;
+using EnterpriseAI.Application.AI.Interfaces;
 using EnterpriseAI.Application.AI.Models.SupportTickets;
 using EnterpriseAI.Application.AI.Validation;
 using EnterpriseAI.Infrastructure.AI.Serialization;
@@ -51,27 +52,41 @@ public sealed class SupportTicketAnalyzer(
             MaxOutputTokens = settings.MaxOutputTokens
         };
 
-        ChatResponse<SupportTicketAnalysis> response =
-    await chatClient.GetResponseAsync<SupportTicketAnalysis>(
-        messages,
-        SerializerOptions,
-        options,
-        useJsonSchemaResponseFormat: true,
-        cancellationToken: cancellationToken);
+        ChatResponse<SupportTicketAnalysis> response;
+
+        try
+        {
+            response =
+                await chatClient.GetResponseAsync<SupportTicketAnalysis>(
+                    messages,
+                    SerializerOptions,
+                    options,
+                    useJsonSchemaResponseFormat: true,
+                    cancellationToken: cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new AiProviderException(
+                "Communication with the AI provider failed.",
+                ex);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new AiProviderException(
+                "The AI provider request timed out.",
+                ex);
+        }
         if (!response.TryGetResult(out var result)
     || result is null)
         {
-            throw new InvalidOperationException(
-                "The AI provider returned an invalid structured response.");
+            throw new InvalidStructuredOutputException();
         }
         var errors =
     SupportTicketAnalysisValidator.Validate(result);
 
         if (errors.Count > 0)
         {
-            throw new InvalidOperationException(
-                "Structured output failed business validation: " +
-                string.Join(", ", errors));
+            throw new StructuredOutputValidationException(errors);
         }
 
         return result;

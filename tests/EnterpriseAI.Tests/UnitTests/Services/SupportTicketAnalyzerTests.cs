@@ -1,4 +1,5 @@
-﻿using EnterpriseAI.Application.AI.Models.SupportTickets;
+﻿using EnterpriseAI.Application.AI.Exceptions;
+using EnterpriseAI.Application.AI.Models.SupportTickets;
 using EnterpriseAI.Infrastructure.AI;
 using EnterpriseAI.Infrastructure.AI.Services;
 using EnterpriseAI.Tests.Fakes;
@@ -99,14 +100,16 @@ public sealed class SupportTicketAnalyzerTests
             fakeClient,
             settings);
 
-        
+
 
         // Act
 
         // Assert
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(
-               () => analyzer.AnalyzeAsync(
-                   "My laptop is damaged."));
+        await Assert.ThrowsAsync<InvalidStructuredOutputException>(
+      () => analyzer.AnalyzeAsync(
+          "My laptop is damaged."));
+
+        Assert.Equal(1, fakeClient.ResponseCallCount);
     }
 
 
@@ -132,14 +135,16 @@ public sealed class SupportTicketAnalyzerTests
             fakeClient,
             settings);
 
-        
+
 
         // Act
 
         // Assert
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(
-                   () => analyzer.AnalyzeAsync(
-                       "My laptop is damaged." ));
+        await Assert.ThrowsAsync<InvalidStructuredOutputException>(
+     () => analyzer.AnalyzeAsync(
+         "My laptop is damaged."));
+
+        Assert.Equal(1, fakeClient.ResponseCallCount);
     }
 
 
@@ -211,5 +216,86 @@ public sealed class SupportTicketAnalyzerTests
                 cts.Token));
 
         Assert.Equal(0, fakeClient.ResponseCallCount);
+    }
+
+    [Fact]
+    public async Task Analyze_WhenBusinessValidationFails_ShouldThrow()
+    {
+        // Arrange
+
+        const string json = """
+    {
+      "category": "RefundRequest",
+      "issue": "DamagedProduct",
+      "summary": "Customer requests a refund.",
+      "product": "Laptop",
+      "amount": -1200,
+      "currency": "EUR"
+    }
+    """;
+
+        var response = new ChatResponse(
+            new ChatMessage(
+                ChatRole.Assistant,
+                json));
+
+        using var fakeClient = new FakeChatClient(
+            updates: [],
+            response: response);
+
+        var analyzer = new SupportTicketAnalyzer(
+            fakeClient,
+            new AiSettings());
+
+        // Act & Assert
+
+        var exception =
+            await Assert.ThrowsAsync<StructuredOutputValidationException>(
+                () => analyzer.AnalyzeAsync(
+                    "My laptop is damaged."));
+
+        Assert.Equal(
+      "INVALID_AMOUNT",
+      Assert.Single(exception.Errors));
+
+        Assert.Equal(1, fakeClient.ResponseCallCount);
+
+        Assert.Equal(0, fakeClient.StreamingCallCount);
+
+        
+    }
+
+
+    [Fact]
+    public async Task Analyze_WhenProviderFails_ShouldThrowAiProviderException()
+    {
+        // Arrange
+
+        var providerException =
+            new HttpRequestException(
+                "Simulated AI provider communication failure.");
+
+        using var fakeClient = new FakeChatClient(
+            updates: [],
+            responseException: providerException);
+
+        var analyzer = new SupportTicketAnalyzer(
+            fakeClient,
+            new AiSettings());
+
+        // Act & Assert
+
+        var exception =
+            await Assert.ThrowsAsync<AiProviderException>(
+                () => analyzer.AnalyzeAsync(
+                    "My laptop is damaged."));
+
+        Assert.Same(
+            providerException,
+            exception.InnerException);
+
+        Assert.Equal(1, fakeClient.ResponseCallCount);
+
+        Assert.Equal(0, fakeClient.StreamingCallCount);
     }
 }
