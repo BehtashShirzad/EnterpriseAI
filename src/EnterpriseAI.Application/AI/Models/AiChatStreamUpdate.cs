@@ -7,7 +7,8 @@ public sealed record AiChatStreamUpdate(
     long? InputTokens = null,
     long? OutputTokens = null,
     string? ErrorCode = null,
-    string? ErrorMessage = null)
+    string? ErrorMessage = null,
+    AiStreamMetrics? Metrics = null)
 {
     public static AiChatStreamUpdate Delta(
         string text, string? model = null)
@@ -24,8 +25,11 @@ public sealed record AiChatStreamUpdate(
             InputTokens: inputTokens,
             OutputTokens: outputTokens);
 
-    public static AiChatStreamUpdate Completed()
-        => new(AiStreamEventType.Completed);
+    public static AiChatStreamUpdate Completed(
+    AiStreamMetrics metrics)
+    => new(
+        AiStreamEventType.Completed,
+        Metrics: metrics);
 
     public static AiChatStreamUpdate Error(
         string code, string message)

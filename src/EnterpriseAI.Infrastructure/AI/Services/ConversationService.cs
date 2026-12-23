@@ -2,6 +2,7 @@
 using EnterpriseAI.Application.AI.Models;
 using EnterpriseAI.Infrastructure.AI.Context;
 using Microsoft.Extensions.AI;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -114,7 +115,12 @@ public sealed class ConversationService(
         [EnumeratorCancellation]
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var stopwatch = Stopwatch.StartNew();
         StringBuilder responses = new();
+        double? timeToFirstTextMs = null;
+        long? inputTokens = null;
+        long? outputTokens = null;
         await foreach (var response in chatClient.GetStreamingResponseAsync(
                  messages,
                  options,
@@ -126,6 +132,8 @@ public sealed class ConversationService(
 
             if (!string.IsNullOrEmpty(response.Text))
             {
+                timeToFirstTextMs ??=
+                stopwatch.Elapsed.TotalMilliseconds;
                 responses.Append(response.Text);
 
                 yield return AiChatStreamUpdate.Delta(
@@ -135,6 +143,9 @@ public sealed class ConversationService(
 
             if (usage is not null)
             {
+                inputTokens = usage.InputTokenCount ?? inputTokens;
+
+                outputTokens = usage.OutputTokenCount ?? outputTokens;
                 yield return AiChatStreamUpdate.Usage(
                     usage.InputTokenCount,
                     usage.OutputTokenCount,
@@ -142,6 +153,8 @@ public sealed class ConversationService(
             }
 
         }
+        var inferenceLatencyMs =
+    stopwatch.Elapsed.TotalMilliseconds;
         var answer = responses.ToString();
         if (string.IsNullOrWhiteSpace(answer))
         {
@@ -153,13 +166,16 @@ public sealed class ConversationService(
             UserMessage: message,
             AssistantMessage: answer,
             CreatedAt: DateTimeOffset.UtcNow);
-
+        var persistenceStopwatch = Stopwatch.StartNew();
         bool saved =
             await conversationStore.TryAppendTurnAsync(
                 conversation.Id,
                 conversation.Version,
                 turn,
                 cancellationToken);
+        persistenceStopwatch.Stop();
+        var persistenceLatencyMs =
+    persistenceStopwatch.Elapsed.TotalMilliseconds;
         if (!saved)
         {
             yield return AiChatStreamUpdate.Error(
@@ -168,7 +184,45 @@ public sealed class ConversationService(
 
             yield break;
         }
+        stopwatch.Stop();
 
-        yield return AiChatStreamUpdate.Completed();
+        var metrics = new AiStreamMetrics(
+            TimeToFirstTextMs: timeToFirstTextMs,
+            InferenceLatencyMs: inferenceLatencyMs,
+            PersistenceLatencyMs: persistenceLatencyMs,
+            TotalLatencyMs: stopwatch.Elapsed.TotalMilliseconds,
+            InputTokens: inputTokens,
+            OutputTokens: outputTokens,
+            TokensPerSecond: EffectiveTokensPerSecond(
+                outputTokens,
+                timeToFirstTextMs,
+                inferenceLatencyMs));
+
+        yield return AiChatStreamUpdate.Completed(metrics);
+    }
+
+
+    private static double? EffectiveTokensPerSecond(
+     long? outputTokens,
+     double? timeToFirstTextMs,
+     double inferenceLatencyMs)
+    {
+        if (outputTokens is null
+            || outputTokens < 0
+            || timeToFirstTextMs is null)
+        {
+            return null;
+        }
+
+        var generationTimeSeconds =
+            (inferenceLatencyMs - timeToFirstTextMs.Value)
+            / 1000.0;
+
+        if (generationTimeSeconds <= 0)
+        {
+            return null;
+        }
+
+        return outputTokens.Value / generationTimeSeconds;
     }
 }
