@@ -1,7 +1,6 @@
 ﻿using EnterpriseAI.Application.AI.Interfaces;
 using EnterpriseAI.Application.AI.Models;
-using Microsoft.AspNetCore.Http.HttpResults;
-using OllamaSharp.Models.Chat;
+using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 
 namespace EnterpriseAI.Api.Endpoints;
@@ -104,11 +103,10 @@ public static class ConversationEndpoints
     }
 
     private static async Task<IResult> SendMessageAsyncStream(
-      Guid id,
-      AiChatRequest request,
-      IConversationService service,
-     
-      CancellationToken cancellationToken)
+     Guid id,
+     AiChatRequest request,
+     IConversationService service,
+     CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Message)
             || request.Message.Length > 10_000)
@@ -118,12 +116,32 @@ public static class ConversationEndpoints
                 Error = "Invalid message length."
             });
         }
-      
-         return   TypedResults.ServerSentEvents(service.SendMessageStreamAsync(
-                       id,
-                       request.Message,
-                       cancellationToken));
-   
+
+        try
+        {
+            var stream =
+                await service.PrepareMessageStreamAsync(
+                    id,
+                    request.Message,
+                    cancellationToken);
+
+            return TypedResults.ServerSentEvents(
+                MapToSseEventsAsync(
+                    stream,
+                    cancellationToken));
+        }
+        catch (ConversationNotFoundException)
+        {
+            return Results.NotFound();
+        }
+        catch (ArgumentException ex)
+            when (ex.ParamName == "userMessage")
+        {
+            return Results.BadRequest(new
+            {
+                Error = "Message exceeds the context budget."
+            });
+        }
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -137,5 +155,33 @@ public static class ConversationEndpoints
         return deleted
             ? Results.NoContent()
             : Results.NotFound();
+    }
+
+
+    private static async
+        IAsyncEnumerable<SseItem<AiChatStreamUpdate>>
+        MapToSseEventsAsync(
+            IAsyncEnumerable<AiChatStreamUpdate> stream,
+            [EnumeratorCancellation]
+        CancellationToken cancellationToken = default)
+    {
+        await foreach (var item in stream
+            .WithCancellation(cancellationToken))
+        {
+            var eventType = item.Type switch
+            {
+                AiStreamEventType.Delta => "delta",
+                AiStreamEventType.Usage => "usage",
+                AiStreamEventType.Completed => "completed",
+                AiStreamEventType.Error => "error",
+
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(item.Type))
+            };
+
+            yield return new SseItem<AiChatStreamUpdate>(
+                item,
+                eventType);
+        }
     }
 }

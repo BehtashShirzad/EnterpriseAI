@@ -8,8 +8,10 @@ public interface IConversationService
         Guid conversationId,
         string message,
         CancellationToken cancellationToken = default);
-    IAsyncEnumerable<AiChatResponse>  SendMessageStreamAsync(
-      Guid conversationId,
-      string message,
-      CancellationToken cancellationToken = default);
+   
+    Task<IAsyncEnumerable<AiChatStreamUpdate>>
+    PrepareMessageStreamAsync(
+        Guid conversationId,
+        string message,
+        CancellationToken cancellationToken = default);
 }
