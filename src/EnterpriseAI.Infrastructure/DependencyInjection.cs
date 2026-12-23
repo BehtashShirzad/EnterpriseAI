@@ -64,6 +64,9 @@ namespace EnterpriseAI.Infrastructure
 
             services.AddScoped<IConversationService,
                 ConversationService>();
+            services.AddScoped<
+    ISupportTicketAnalyzer,
+    SupportTicketAnalyzer>();
             return services;
         }
     }

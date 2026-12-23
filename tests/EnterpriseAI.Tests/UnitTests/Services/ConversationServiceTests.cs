@@ -6,7 +6,7 @@ using EnterpriseAI.Infrastructure.AI.Services;
 using EnterpriseAI.Tests.Fakes;
 using Microsoft.Extensions.AI;
 
-namespace EnterpriseAI.Tests.Services
+namespace EnterpriseAI.Tests.UnnitTests.Services
 {
     public sealed class ConversationServiceTests
     {
