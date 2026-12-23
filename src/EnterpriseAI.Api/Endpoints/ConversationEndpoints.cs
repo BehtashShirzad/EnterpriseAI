@@ -103,10 +103,11 @@ public static class ConversationEndpoints
     }
 
     private static async Task<IResult> SendMessageAsyncStream(
-     Guid id,
-     AiChatRequest request,
-     IConversationService service,
-     CancellationToken cancellationToken)
+        Guid id,
+        AiChatRequest request,
+        IConversationService service,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Message)
             || request.Message.Length > 10_000)
@@ -116,6 +117,9 @@ public static class ConversationEndpoints
                 Error = "Invalid message length."
             });
         }
+
+        var logger = loggerFactory.CreateLogger(
+            nameof(ConversationEndpoints));
 
         try
         {
@@ -128,6 +132,8 @@ public static class ConversationEndpoints
             return TypedResults.ServerSentEvents(
                 MapToSseEventsAsync(
                     stream,
+                    logger,
+                    id,
                     cancellationToken));
         }
         catch (ConversationNotFoundException)
@@ -159,29 +165,109 @@ public static class ConversationEndpoints
 
 
     private static async
-        IAsyncEnumerable<SseItem<AiChatStreamUpdate>>
-        MapToSseEventsAsync(
-            IAsyncEnumerable<AiChatStreamUpdate> stream,
-            [EnumeratorCancellation]
+    IAsyncEnumerable<SseItem<AiChatStreamUpdate>>
+    MapToSseEventsAsync(
+        IAsyncEnumerable<AiChatStreamUpdate> stream,
+        ILogger logger,
+        Guid conversationId,
+        [EnumeratorCancellation]
         CancellationToken cancellationToken = default)
     {
-        await foreach (var item in stream
-            .WithCancellation(cancellationToken))
+        await using var enumerator =
+            stream.GetAsyncEnumerator(cancellationToken);
+
+        while (true)
         {
-            var eventType = item.Type switch
+            bool hasNext;
+            Exception? failure = null;
+
+            SseItem<AiChatStreamUpdate> sseItem = default;
+            bool isTerminal = false;
+
+            try
             {
-                AiStreamEventType.Delta => "delta",
-                AiStreamEventType.Usage => "usage",
-                AiStreamEventType.Completed => "completed",
-                AiStreamEventType.Error => "error",
+                hasNext = await enumerator.MoveNextAsync();
 
-                _ => throw new ArgumentOutOfRangeException(
-                    nameof(item.Type))
-            };
+                if (hasNext)
+                {
+                    var item = enumerator.Current;
 
-            yield return new SseItem<AiChatStreamUpdate>(
-                item,
-                eventType);
+                    var eventType = item.Type switch
+                    {
+                        AiStreamEventType.Delta => "delta",
+                        AiStreamEventType.Usage => "usage",
+                        AiStreamEventType.Completed => "completed",
+                        AiStreamEventType.Error => "error",
+
+                        _ => throw new ArgumentOutOfRangeException(
+                            nameof(item.Type))
+                    };
+
+                    sseItem = new SseItem<AiChatStreamUpdate>(
+                        item,
+                        eventType);
+
+                    isTerminal =
+                        item.Type is AiStreamEventType.Completed
+                                  or AiStreamEventType.Error;
+                }
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                logger.LogDebug(
+                    "Streaming cancelled for conversation {ConversationId}",
+                    conversationId);
+
+                throw;
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                hasNext = false;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (failure is not null)
+            {
+                logger.LogError(
+                    failure,
+                    "Streaming failed for conversation {ConversationId}",
+                    conversationId);
+
+                var error = AiChatStreamUpdate.Error(
+                    "STREAM_FAILED",
+                    "The response could not be completed.");
+
+                yield return new SseItem<AiChatStreamUpdate>(
+                    error,
+                    "error");
+
+                yield break;
+            }
+
+            if (!hasNext)
+            {
+                logger.LogWarning(
+                    "Stream ended without a terminal event for conversation {ConversationId}",
+                    conversationId);
+
+                yield return new SseItem<AiChatStreamUpdate>(
+                    AiChatStreamUpdate.Error(
+                        "STREAM_INCOMPLETE",
+                        "The stream ended unexpectedly."),
+                    "error");
+
+                yield break;
+            }
+
+            yield return sseItem;
+
+            if (isTerminal)
+            {
+                yield break;
+            }
         }
     }
 }
