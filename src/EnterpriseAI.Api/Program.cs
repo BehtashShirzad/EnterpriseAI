@@ -22,6 +22,8 @@ app.UseSwaggerUI();
 
 
 app.MapConversationEndpoints();
+app.MapSupportTicketEndpoints();
+
 app.Run();
 
 public partial class Program
