@@ -118,33 +118,12 @@ public static class ConversationEndpoints
                 Error = "Invalid message length."
             });
         }
-        try
-        {
+      
          return   TypedResults.ServerSentEvents(service.SendMessageStreamAsync(
                        id,
                        request.Message,
                        cancellationToken));
-        }
-        catch (ConversationNotFoundException)
-        {
-            return Results.NotFound();
-        }
-        catch (ConversationConflictException)
-        {
-            return Results.Conflict(new
-            {
-                Error = "Conversation was modified.",
-                Action = "Reload and retry if appropriate."
-            });
-        }
-        catch (ArgumentException ex)
-            when (ex.ParamName == "userMessage")
-        {
-            return Results.BadRequest(new
-            {
-                Error = "Message exceeds the context budget."
-            });
-        }
+   
     }
 
     private static async Task<IResult> DeleteAsync(
