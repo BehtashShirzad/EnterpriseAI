@@ -5,6 +5,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+
+builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddProblemDetails();
 
@@ -21,3 +23,7 @@ app.UseSwaggerUI();
 
 app.MapConversationEndpoints();
 app.Run();
+
+public partial class Program
+{
+}

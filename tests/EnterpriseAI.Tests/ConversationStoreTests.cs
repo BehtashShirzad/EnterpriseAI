@@ -54,7 +54,7 @@ public sealed class ConversationStoreTests
             Task.Run(() => store.TryAppendTurnAsync(
                 conversation.Id, 0, turnB)));
 
-        Assert.Single(results.Where(x => x));
+        Assert.Single(results, x => x);
 
         var updated = await store.GetAsync(
             conversation.Id);

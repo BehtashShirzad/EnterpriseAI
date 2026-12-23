@@ -5,10 +5,13 @@ namespace EnterpriseAI.Tests.Fakes;
 
 public sealed class FakeChatClient(
     IReadOnlyList<ChatResponseUpdate> updates,
-    int? failAfterUpdates = null) : IChatClient
+    int? failAfterUpdates = null,
+    Task? waitAfterFirstUpdate = null,
+    ChatResponse? response = null,
+    Exception? responseException = null) : IChatClient
 {
     public int StreamingCallCount { get; private set; }
-
+    public int ResponseCallCount { get; private set; }
     public bool EnumerationDisposed { get; private set; }
 
     public IReadOnlyList<ChatMessage>?
@@ -24,8 +27,27 @@ public sealed class FakeChatClient(
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        throw new NotSupportedException(
-            "This fake supports streaming only.");
+        cancellationToken.ThrowIfCancellationRequested();
+
+        ResponseCallCount++;
+
+        ReceivedMessages = messages.ToArray();
+        ReceivedOptions = options;
+
+        if (responseException is not null)
+        {
+            return Task.FromException<ChatResponse>(
+                responseException);
+        }
+
+        if (response is null)
+        {
+            return Task.FromException<ChatResponse>(
+                new InvalidOperationException(
+                    "No fake chat response was configured."));
+        }
+
+        return Task.FromResult(response);
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate>
@@ -60,7 +82,11 @@ public sealed class FakeChatClient(
                 await Task.Yield();
 
                 cancellationToken.ThrowIfCancellationRequested();
-
+                if (i == 1 && waitAfterFirstUpdate is not null)
+                {
+                    await waitAfterFirstUpdate.WaitAsync(
+                        cancellationToken);
+                }
                 yield return updates[i];
             }
         }

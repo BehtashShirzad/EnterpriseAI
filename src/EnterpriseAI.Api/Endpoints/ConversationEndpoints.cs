@@ -19,9 +19,7 @@ public static class ConversationEndpoints
 
         group.MapGet("/{id:guid}", GetAsync);
 
-        group.MapPost(
-            "/{id:guid}/messages",
-            SendMessageAsync);
+         
         group.MapPost(
     "/{id:guid}/stream",
     SendMessageAsyncStream);
@@ -54,54 +52,7 @@ public static class ConversationEndpoints
             ? Results.NotFound()
             : Results.Ok(conversation);
     }
-
-    private static async Task<IResult> SendMessageAsync(
-        Guid id,
-        AiChatRequest request,
-        IConversationService service,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(request.Message)
-            || request.Message.Length > 10_000)
-        {
-            return Results.BadRequest(new
-            {
-                Error = "Invalid message length."
-            });
-        }
-
-        try
-        {
-            var response =
-                await service.SendMessageAsync(
-                    id,
-                    request.Message,
-                    cancellationToken);
-
-            return Results.Ok(response);
-        }
-        catch (ConversationNotFoundException)
-        {
-            return Results.NotFound();
-        }
-        catch (ConversationConflictException)
-        {
-            return Results.Conflict(new
-            {
-                Error = "Conversation was modified.",
-                Action = "Reload and retry if appropriate."
-            });
-        }
-        catch (ArgumentException ex)
-            when (ex.ParamName == "userMessage")
-        {
-            return Results.BadRequest(new
-            {
-                Error = "Message exceeds the context budget."
-            });
-        }
-    }
-
+ 
     private static async Task<IResult> SendMessageAsyncStream(
         Guid id,
         AiChatRequest request,
