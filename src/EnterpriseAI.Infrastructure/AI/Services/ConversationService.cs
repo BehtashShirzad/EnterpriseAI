@@ -82,17 +82,17 @@ public sealed class ConversationService(
             ? (int)value.Value
             : null;
 
-    public async IAsyncEnumerable<AiChatResponse> SendMessageStreamAsync(Guid conversationId, string message,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        
+  
 
+    public async Task<IAsyncEnumerable<AiChatStreamUpdate>> PrepareMessageStreamAsync(Guid conversationId, string message, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
         var conversation =
-            await conversationStore.GetAsync(
-                conversationId,
-                cancellationToken)
-            ?? throw new ConversationNotFoundException(
-                conversationId);
+          await conversationStore.GetAsync(
+              conversationId,
+              cancellationToken)
+          ?? throw new ConversationNotFoundException(
+              conversationId);
 
         var messages = contextBuilder.Build(
             conversation.Turns,
@@ -103,11 +103,22 @@ public sealed class ConversationService(
             Temperature = settings.Temperature,
             MaxOutputTokens = settings.MaxOutputTokens
         };
+          return GenerateStreamAsync(conversation,messages, options,message, cancellationToken);
+    }
+    private async IAsyncEnumerable<AiChatStreamUpdate>
+    GenerateStreamAsync(
+        Conversation conversation,
+        IReadOnlyCollection<ChatMessage> messages,
+        ChatOptions options,
+        string message,
+        [EnumeratorCancellation]
+        CancellationToken cancellationToken = default)
+    {
         StringBuilder responses = new();
-       await foreach(var response in   chatClient.GetStreamingResponseAsync(
-                messages,
-                options,
-                cancellationToken))
+        await foreach (var response in chatClient.GetStreamingResponseAsync(
+                 messages,
+                 options,
+                 cancellationToken))
         {
             var usage = response.Contents
         .OfType<UsageContent>()
@@ -116,15 +127,18 @@ public sealed class ConversationService(
             if (!string.IsNullOrEmpty(response.Text))
             {
                 responses.Append(response.Text);
+
+                yield return AiChatStreamUpdate.Delta(
+                    response.Text,
+                    response.ModelId ?? settings.Model);
             }
 
-            if (!string.IsNullOrEmpty(response.Text) || usage is not null)
+            if (usage is not null)
             {
-                yield return new AiChatResponse(
-                    Answer: response.Text,
-                    Model: response.ModelId ?? settings.Model,
-                    InputTokens: ToInt(usage?.InputTokenCount),
-                    OutputTokens: ToInt(usage?.OutputTokenCount));
+                yield return AiChatStreamUpdate.Usage(
+                    usage.InputTokenCount,
+                    usage.OutputTokenCount,
+                    response.ModelId ?? settings.Model);
             }
 
         }
@@ -142,16 +156,19 @@ public sealed class ConversationService(
 
         bool saved =
             await conversationStore.TryAppendTurnAsync(
-                conversationId,
+                conversation.Id,
                 conversation.Version,
                 turn,
                 cancellationToken);
-
         if (!saved)
         {
-            throw new ConversationConflictException(
-                conversationId);
+            yield return AiChatStreamUpdate.Error(
+                "CONVERSATION_CONFLICT",
+                "Conversation was modified concurrently.");
+
+            yield break;
         }
- 
+
+        yield return AiChatStreamUpdate.Completed();
     }
 }
