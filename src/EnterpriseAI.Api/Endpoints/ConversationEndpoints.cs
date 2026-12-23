@@ -1,5 +1,8 @@
 ﻿using EnterpriseAI.Application.AI.Interfaces;
 using EnterpriseAI.Application.AI.Models;
+using Microsoft.AspNetCore.Http.HttpResults;
+using OllamaSharp.Models.Chat;
+using System.Runtime.CompilerServices;
 
 namespace EnterpriseAI.Api.Endpoints;
 
@@ -20,7 +23,9 @@ public static class ConversationEndpoints
         group.MapPost(
             "/{id:guid}/messages",
             SendMessageAsync);
-
+        group.MapPost(
+    "/{id:guid}/stream",
+    SendMessageAsyncStream);
         group.MapDelete("/{id:guid}", DeleteAsync);
 
         return app;
@@ -75,6 +80,50 @@ public static class ConversationEndpoints
                     cancellationToken);
 
             return Results.Ok(response);
+        }
+        catch (ConversationNotFoundException)
+        {
+            return Results.NotFound();
+        }
+        catch (ConversationConflictException)
+        {
+            return Results.Conflict(new
+            {
+                Error = "Conversation was modified.",
+                Action = "Reload and retry if appropriate."
+            });
+        }
+        catch (ArgumentException ex)
+            when (ex.ParamName == "userMessage")
+        {
+            return Results.BadRequest(new
+            {
+                Error = "Message exceeds the context budget."
+            });
+        }
+    }
+
+    private static async Task<IResult> SendMessageAsyncStream(
+      Guid id,
+      AiChatRequest request,
+      IConversationService service,
+     
+      CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Message)
+            || request.Message.Length > 10_000)
+        {
+            return Results.BadRequest(new
+            {
+                Error = "Invalid message length."
+            });
+        }
+        try
+        {
+         return   TypedResults.ServerSentEvents(service.SendMessageStreamAsync(
+                       id,
+                       request.Message,
+                       cancellationToken));
         }
         catch (ConversationNotFoundException)
         {

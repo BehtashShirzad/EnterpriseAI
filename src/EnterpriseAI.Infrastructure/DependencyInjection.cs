@@ -55,7 +55,6 @@ namespace EnterpriseAI.Infrastructure
                     endpoint.AbsoluteUri,
                     settings.Model));
 
-            services.AddScoped<IAiChatService, AiChatService>();
             services.AddSingleton<IConversationStore,
     InMemoryConversationStore>();
 
