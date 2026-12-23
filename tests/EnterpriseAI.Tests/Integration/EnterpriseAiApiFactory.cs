@@ -12,7 +12,8 @@ namespace EnterpriseAI.Tests.Integration;
 public sealed class EnterpriseAiApiFactory(
     IReadOnlyList<ChatResponseUpdate> updates,
     int? failAfterUpdates = null,
-    AiSettings? aiSettings = null, Task? waitAfterFirstUpdate = null)
+    AiSettings? aiSettings = null, Task? waitAfterFirstUpdate = null, ChatResponse? response = null,
+    Exception? responseException = null)
     : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(
@@ -22,11 +23,15 @@ public sealed class EnterpriseAiApiFactory(
 
         builder.ConfigureTestServices(services =>
         {
+            services.RemoveAll<IChatClient>();
             services.AddSingleton<IChatClient>(_ =>
     new FakeChatClient(
         updates,
         failAfterUpdates,
-        waitAfterFirstUpdate));
+        waitAfterFirstUpdate,
+        response,
+        responseException));
+
             if (aiSettings is not null)
             {
                 services.RemoveAll<AiSettings>();
