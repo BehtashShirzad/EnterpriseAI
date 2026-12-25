@@ -8,8 +8,15 @@ public sealed class FakeChatClient(
     int? failAfterUpdates = null,
     Task? waitAfterFirstUpdate = null,
     ChatResponse? response = null,
-    Exception? responseException = null) : IChatClient
+    Exception? responseException = null,
+    IReadOnlyList<ChatResponse>? responses = null) : IChatClient
 {
+    private readonly List<IReadOnlyList<ChatMessage>>
+    _receivedMessageHistory = new();
+
+    public IReadOnlyList<IReadOnlyList<ChatMessage>>
+        ReceivedMessageHistory =>
+            _receivedMessageHistory.AsReadOnly();
     public int StreamingCallCount { get; private set; }
     public int ResponseCallCount { get; private set; }
     public bool EnumerationDisposed { get; private set; }
@@ -23,9 +30,9 @@ public sealed class FakeChatClient(
     { get; private set; }
 
     public Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default)
+     IEnumerable<ChatMessage> messages,
+     ChatOptions? options = null,
+     CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -34,10 +41,26 @@ public sealed class FakeChatClient(
         ReceivedMessages = messages.ToArray();
         ReceivedOptions = options;
 
+        _receivedMessageHistory.Add(ReceivedMessages);
+
         if (responseException is not null)
         {
             return Task.FromException<ChatResponse>(
                 responseException);
+        }
+
+        if (responses is not null)
+        {
+            int index = ResponseCallCount - 1;
+
+            if (index >= responses.Count)
+            {
+                return Task.FromException<ChatResponse>(
+                    new InvalidOperationException(
+                        "No more fake responses are configured."));
+            }
+
+            return Task.FromResult(responses[index]);
         }
 
         if (response is null)
@@ -49,7 +72,6 @@ public sealed class FakeChatClient(
 
         return Task.FromResult(response);
     }
-
     public async IAsyncEnumerable<ChatResponseUpdate>
         GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,

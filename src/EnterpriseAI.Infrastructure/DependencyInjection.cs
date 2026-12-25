@@ -3,8 +3,12 @@ using EnterpriseAI.Infrastructure.AI;
 using EnterpriseAI.Infrastructure.AI.Context;
 using EnterpriseAI.Infrastructure.AI.Persistence;
 using EnterpriseAI.Infrastructure.AI.Services;
+using EnterpriseAI.Infrastructure.AI.Tools.BuiltIn;
+using EnterpriseAI.Infrastructure.AI.Tools.Registry;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OllamaSharp;
 using System;
 using System.Collections.Generic;
@@ -51,9 +55,21 @@ namespace EnterpriseAI.Infrastructure
             services.AddSingleton(settings);
 
             services.AddChatClient(
-                _ => new OllamaApiClient(
-                    endpoint.AbsoluteUri,
-                    settings.Model));
+        _ => new OllamaApiClient(
+            endpoint.AbsoluteUri,
+            settings.Model))
+        .UseFunctionInvocation(configure: client =>
+        {
+            client.MaximumIterationsPerRequest = 3;
+
+            client.MaximumConsecutiveErrorsPerRequest = 0;
+
+            client.AllowConcurrentInvocation = false;
+
+            client.IncludeDetailedErrors = false;
+
+            client.TerminateOnUnknownCalls = true;
+        });
 
             services.AddSingleton<IConversationStore,
     InMemoryConversationStore>();
@@ -67,6 +83,29 @@ namespace EnterpriseAI.Infrastructure
             services.AddScoped<
     ISupportTicketAnalyzer,
     SupportTicketAnalyzer>();
+
+
+            services.TryAddSingleton<TimeProvider>(
+    TimeProvider.System);
+
+            services.AddSingleton<SystemTimeTool>();
+  
+
+            services.AddScoped<AIFunction>(sp =>
+                SystemTimeToolDefinition.Create(
+                    sp.GetRequiredService<SystemTimeTool>()));
+
+            services.AddScoped<
+                IAiToolRegistry,
+                AiToolRegistry>();
+            services.AddScoped<
+    IToolChatService,
+    AutomaticToolChatService>();
+            services.AddSingleton<CalculatorTool>();
+
+            services.AddScoped<AIFunction>(sp =>
+                CalculatorToolDefinition.Create(
+                    sp.GetRequiredService<CalculatorTool>()));
             return services;
         }
     }
