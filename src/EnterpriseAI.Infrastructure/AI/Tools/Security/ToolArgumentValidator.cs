@@ -26,8 +26,7 @@ public static class ToolArgumentValidator
         }
     }
 
-    private static void ValidateSystemTime(
-        AIFunctionArguments arguments)
+    private static void ValidateSystemTime(AIFunctionArguments arguments)
     {
         if (arguments.Count != 0)
         {
@@ -36,8 +35,7 @@ public static class ToolArgumentValidator
         }
     }
 
-    private static void ValidateCalculator(
-        AIFunctionArguments arguments)
+    private static void ValidateCalculator(AIFunctionArguments arguments)
     {
         if (arguments.Count != 3 ||
             arguments.Keys.Any(key =>
@@ -102,7 +100,9 @@ public static class ToolArgumentValidator
             JsonElement
             {
                 ValueKind: JsonValueKind.String
-            } json => json.GetString(),
+            }
+            json => json.GetString(),
+
 
             _ => null
         };

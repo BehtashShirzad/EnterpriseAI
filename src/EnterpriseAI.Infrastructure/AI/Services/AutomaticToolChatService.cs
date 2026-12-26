@@ -44,9 +44,9 @@ public sealed class AutomaticToolChatService(
         cancellationToken.ThrowIfCancellationRequested();
 
         var tools = toolRegistry.GetAll()
-    .Where(tool => ToolExecutionPolicy.IsAllowed(tool.Name))
-    .Cast<AITool>()
-    .ToList();
+                                .Where(tool => ToolExecutionPolicy.IsAllowed(tool.Name))
+                                .Cast<AITool>()
+                                .ToList();
 
         if (tools.Count == 0)
         {
@@ -76,17 +76,17 @@ public sealed class AutomaticToolChatService(
         };
 
         var response = await chatClient.GetResponseAsync(
-            messages,
-            options,
-            cancellationToken);
+                                        messages,
+                                        options,
+                                        cancellationToken);
 
         var finalMessage = response.Messages
-            .LastOrDefault(x => x.Role == ChatRole.Assistant);
+                                   .LastOrDefault(x => x.Role == ChatRole.Assistant);
 
-        if (finalMessage is null ||
-            finalMessage.Contents
-                .OfType<FunctionCallContent>()
-                .Any() ||
+        if (finalMessage is null 
+            ||
+            finalMessage.Contents.OfType<FunctionCallContent>().Any() 
+            ||
             string.IsNullOrWhiteSpace(finalMessage.Text))
         {
             throw new InvalidOperationException(
