@@ -1,6 +1,7 @@
 ﻿using EnterpriseAI.Application.AI.Interfaces;
 using EnterpriseAI.Infrastructure.AI.Tools.BuiltIn;
 using EnterpriseAI.Infrastructure.AI.Tools.Registry;
+using EnterpriseAI.Infrastructure.AI.Tools.Security;
 using Microsoft.Extensions.AI;
 
 namespace EnterpriseAI.Infrastructure.AI.Services;
@@ -43,15 +44,16 @@ public sealed class AutomaticToolChatService(
         cancellationToken.ThrowIfCancellationRequested();
 
         var tools = toolRegistry.GetAll()
-      .Where(x => AllowedToolNames.Contains(x.Name))
-      .Cast<AITool>()
-      .ToList();
+    .Where(tool => ToolExecutionPolicy.IsAllowed(tool.Name))
+    .Cast<AITool>()
+    .ToList();
 
         if (tools.Count == 0)
         {
             throw new InvalidOperationException(
-                "No permitted tools are registered.");
+                "No authorized AI tools are available.");
         }
+ 
 
         ChatMessage[] messages =
         [

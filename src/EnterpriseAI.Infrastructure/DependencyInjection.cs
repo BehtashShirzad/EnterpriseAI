@@ -5,6 +5,7 @@ using EnterpriseAI.Infrastructure.AI.Persistence;
 using EnterpriseAI.Infrastructure.AI.Services;
 using EnterpriseAI.Infrastructure.AI.Tools.BuiltIn;
 using EnterpriseAI.Infrastructure.AI.Tools.Registry;
+using EnterpriseAI.Infrastructure.AI.Tools.Security;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,23 +55,31 @@ namespace EnterpriseAI.Infrastructure
 
             services.AddSingleton(settings);
 
-            services.AddChatClient(
-        _ => new OllamaApiClient(
-            endpoint.AbsoluteUri,
-            settings.Model))
-        .UseFunctionInvocation(configure: client =>
-        {
-            client.MaximumIterationsPerRequest = 3;
+            services
+     .AddChatClient(_ => new OllamaApiClient(
+         endpoint.AbsoluteUri,
+         settings.Model))
+     .Use((innerClient, serviceProvider) =>
+     {
+         var policy = serviceProvider
+             .GetRequiredService<ToolExecutionPolicy>();
 
-            client.MaximumConsecutiveErrorsPerRequest = 0;
+         return new FunctionInvokingChatClient(innerClient)
+         {
+             MaximumIterationsPerRequest = 3,
 
-            client.AllowConcurrentInvocation = false;
+             MaximumConsecutiveErrorsPerRequest = 0,
 
-            client.IncludeDetailedErrors = false;
+             AllowConcurrentInvocation = false,
 
-            client.TerminateOnUnknownCalls = true;
-        });
+             IncludeDetailedErrors = false,
 
+             TerminateOnUnknownCalls = true,
+
+             FunctionInvoker = policy.InvokeAsync
+         };
+     });
+            services.AddSingleton<ToolExecutionPolicy>();
             services.AddSingleton<IConversationStore,
     InMemoryConversationStore>();
 
