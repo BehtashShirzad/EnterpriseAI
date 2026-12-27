@@ -23,7 +23,7 @@ app.UseSwaggerUI();
 
 app.MapConversationEndpoints();
 app.MapSupportTicketEndpoints();
-
+app.MapToolChatEndpoints();
 app.Run();
 
 public partial class Program
