@@ -115,6 +115,22 @@ namespace EnterpriseAI.Infrastructure
             services.AddScoped<AIFunction>(sp =>
                 CalculatorToolDefinition.Create(
                     sp.GetRequiredService<CalculatorTool>()));
+
+            var embeddingSettings = configuration
+    .GetRequiredSection(EmbeddingSettings.SectionName)
+    .Get<EmbeddingSettings>()
+    ?? throw new InvalidOperationException(
+        "Embedding configuration is missing.");
+
+            ArgumentException.ThrowIfNullOrWhiteSpace(
+                embeddingSettings.Model);
+
+            services.AddSingleton(embeddingSettings);
+            services.AddEmbeddingGenerator<string, Embedding<float>>(
+    _ => new OllamaApiClient(
+        endpoint.AbsoluteUri,
+        embeddingSettings.Model));
+            services.AddScoped<IEmbeddingService, EmbeddingService>();
             return services;
         }
     }
