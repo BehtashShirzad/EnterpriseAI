@@ -131,6 +131,9 @@ namespace EnterpriseAI.Infrastructure
         endpoint.AbsoluteUri,
         embeddingSettings.Model));
             services.AddScoped<IEmbeddingService, EmbeddingService>();
+            services.AddScoped<
+    ISemanticSimilarityService,
+    SemanticSimilarityService>();
             return services;
         }
     }

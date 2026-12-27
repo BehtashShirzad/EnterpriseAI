@@ -16,7 +16,7 @@ public static class EmbeddingEndpoints
         group.MapPost("/", GenerateAsync);
 
         group.MapPost("/batch", GenerateBatchAsync);
-
+        group.MapPost("/similarity", CompareAsync);
         return app;
     }
 
@@ -54,6 +54,29 @@ public static class EmbeddingEndpoints
                 cancellationToken);
 
             return Results.Ok(results);
+        }
+        catch (EmbeddingInputException ex)
+        {
+            return Results.BadRequest(new
+            {
+                Error = ex.Message
+            });
+        }
+    }
+
+    private static async Task<IResult> CompareAsync(
+    SimilarityRequest request,
+    ISemanticSimilarityService service,
+    CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await service.CompareAsync(
+                request.Left,
+                request.Right,
+                cancellationToken);
+
+            return Results.Ok(result);
         }
         catch (EmbeddingInputException ex)
         {
